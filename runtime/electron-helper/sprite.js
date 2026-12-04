@@ -115,6 +115,7 @@ class PetSprite {
     this.stopSquash();
     this.stopMove();
     this.el.remove();
+    if (this.tip && this.tip.parentNode) this.tip.remove();
   }
 
   get facing() {
@@ -155,29 +156,61 @@ class PetSprite {
     });
   }
 
+  /** 当前窗口在 VIEW 坐标系下的原点与宽高（macOS fixedStage 下窗口固定在桌面舞台，不再随宠物移动）。 */
+  winOriginView() {
+    if (CONFIG.fixedStage && CONFIG.stageRect && CONFIG.stageRect.w > 0 && CONFIG.stageRect.h > 0) {
+      return {
+        x: CONFIG.stageRect.x - VIEW.x,
+        y: CONFIG.stageRect.y - VIEW.y,
+        w: CONFIG.stageRect.w,
+        h: CONFIG.stageRect.h,
+      };
+    }
+    return {
+      x: this.pos.x - this.margin.l,
+      y: this.pos.y - this.margin.t,
+      w: this.size + this.margin.l + this.margin.r,
+      h: this.winH + this.margin.t + this.margin.b,
+    };
+  }
+
   sendBounds(px, py) {
     this.pos = { x: Math.round(px), y: Math.round(py) };
     window.__dshPetDebug.dragPos = { x: this.pos.x, y: this.pos.y };
+    if (CONFIG.fixedStage && CONFIG.stageRect && CONFIG.stageRect.w > 0) {
+      const tx = px - (CONFIG.stageRect.x - VIEW.x);
+      const ty = py - (CONFIG.stageRect.y - VIEW.y);
+      this.el.style.transform = 'translate3d(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px,0)';
+    }
     if (window.petBridge) {
-      // 完整状态一次捎带：size/bottomPad 让静止宠物从首帧起就登记进碰撞站场；
-      // vx/vy 带当前速度（飞行中实时值、静止/拖拽 = 0），避免落地后残留旧速度干扰碰撞动量。
-      const fly = this.throwState;
-      window.petBridge.setBounds(
-        toScreen(this.pos.x - this.margin.l + VIEW.x),
-        toScreen(this.pos.y - this.margin.t + VIEW.y),
-        toScreen(this.size + this.margin.l + this.margin.r),
-        toScreen(this.winH + this.margin.t + this.margin.b),
-        toScreen(this.pos.x), // 包围盒左上角（碰撞站场用：窗口坐标 ≠ 包围盒坐标）
-        toScreen(this.pos.y),
-        toScreen(this.size),
-        toScreen(this.bottomPad),
-        fly ? toScreen(fly.vx) : 0,
-        fly ? toScreen(fly.vy) : 0,
-        // 窗口余量（DIP）：主进程据此算宠物身体命中区——余量不再四边相等（上边距按气泡加高），
-        // 不能再按「窗口宽/4」反推（见 pointer-target.js 的 spriteHitRect）。
-        toScreen(this.margin.l),
-        toScreen(this.margin.t),
+      // fixedStage 下窗口静止不挪动，连续运动时将同步命中区/碰撞站的 IPC 节流至 ~32ms；停稳后立即补一次终态
+      const moving = !!(
+        this.throwState ||
+        this.dragFollow !== null ||
+        this.posFollow !== null ||
+        this.moveRef !== null
       );
+      const now = performance.now();
+      if (!CONFIG.fixedStage || !moving || !this._lastBoundsIpcAt || now - this._lastBoundsIpcAt >= 32) {
+        this._lastBoundsIpcAt = now;
+        const fly = this.throwState;
+        window.petBridge.setBounds(
+          toScreen(this.pos.x - this.margin.l + VIEW.x),
+          toScreen(this.pos.y - this.margin.t + VIEW.y),
+          toScreen(this.size + this.margin.l + this.margin.r),
+          toScreen(this.winH + this.margin.t + this.margin.b),
+          toScreen(this.pos.x), // 包围盒左上角（碰撞站场用：窗口坐标 ≠ 包围盒坐标）
+          toScreen(this.pos.y),
+          toScreen(this.size),
+          toScreen(this.bottomPad),
+          fly ? toScreen(fly.vx) : 0,
+          fly ? toScreen(fly.vy) : 0,
+          // 窗口余量（DIP）：主进程据此算宠物身体命中区——余量不再四边相等（上边距按气泡加高），
+          // 不能再按「窗口宽/4」反推（见 pointer-target.js 的 spriteHitRect）。
+          toScreen(this.margin.l),
+          toScreen(this.margin.t),
+        );
+      }
     }
     // 位置变了：提示跟的是光标，而光标存视口坐标，窗口一移就必须重摆，否则提示会跟着窗口漂走。
     // 只在显示时重摆（漫游逐帧调本函数，没显示提示时不做无谓的 DOM 写入）。
@@ -287,10 +320,11 @@ class PetSprite {
     // 后者含空洞，按它夹菜单会伸进不属于任何显示器的区域。
     const area = S.resolveRect(WORK_AREAS, this.pos.x + this.halfW, this.pos.y + this.halfH);
     if (!area) return null;
-    const winX = this.pos.x + VIEW.x - this.margin.l;
-    const winY = this.pos.y + VIEW.y - this.margin.t;
-    const winW = this.size + this.margin.l + this.margin.r;
-    const winH = this.winH + this.margin.t + this.margin.b;
+    const wo = this.winOriginView();
+    const winX = wo.x + VIEW.x;
+    const winY = wo.y + VIEW.y;
+    const winW = wo.w;
+    const winH = wo.h;
     const ax = area.x + VIEW.x;
     const ay = area.y + VIEW.y;
     const vx0 = Math.max(ax, winX);

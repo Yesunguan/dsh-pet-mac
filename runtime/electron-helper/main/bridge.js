@@ -24,6 +24,56 @@ function createBridge({ isBridge, prefix, origin, token }) {
   const bridgePending = new Map();
   let bridgeCallbackUrl = '';
 
+  // 有界素材内存缓存：video Range 补段或动作切换时免去重复磁盘读取，上限 32 条 / 32 MiB
+  const ASSET_CACHE_MAX_ENTRIES = 32;
+  const ASSET_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+  const ASSET_CACHE_MAX_FILE_BYTES = 4 * 1024 * 1024;
+  const ASSET_CACHE_STAT_TTL_MS = 2000;
+  /** filePath -> { buf: Buffer, size: number, mtimeMs: number, checkedAt: number } */
+  const assetCache = new Map();
+  let assetCacheBytes = 0;
+
+  function touchAssetEntry(filePath, entry) {
+    assetCache.delete(filePath);
+    assetCache.set(filePath, entry);
+  }
+
+  function deleteAssetEntry(filePath) {
+    const old = assetCache.get(filePath);
+    if (!old) return;
+    assetCache.delete(filePath);
+    assetCacheBytes -= old.buf.length;
+  }
+
+  async function readAssetFile(filePath) {
+    const now = Date.now();
+    const cached = assetCache.get(filePath);
+    if (cached && now - cached.checkedAt < ASSET_CACHE_STAT_TTL_MS) {
+      touchAssetEntry(filePath, cached);
+      return cached.buf;
+    }
+    const st = await fsPromises.stat(filePath);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      cached.checkedAt = now;
+      touchAssetEntry(filePath, cached);
+      return cached.buf;
+    }
+    if (cached) deleteAssetEntry(filePath);
+    const data = await fsPromises.readFile(filePath);
+    if (data.length <= ASSET_CACHE_MAX_FILE_BYTES) {
+      while (assetCache.size >= ASSET_CACHE_MAX_ENTRIES || assetCacheBytes + data.length > ASSET_CACHE_MAX_BYTES) {
+        const oldestKey = assetCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        deleteAssetEntry(oldestKey);
+      }
+      if (data.length <= ASSET_CACHE_MAX_BYTES) {
+        assetCache.set(filePath, { buf: data, size: st.size, mtimeMs: st.mtimeMs, checkedAt: now });
+        assetCacheBytes += data.length;
+      }
+    }
+    return data;
+  }
+
   /** 渲染端请求 → 宿主（请求行带回调 URL）；返回宿主应答（{status, contentType?, body?, file?}），超时抛错 */
   function bridgeRequest(method, url, body) {
     return new Promise((resolve, reject) => {
@@ -101,7 +151,7 @@ function createBridge({ isBridge, prefix, origin, token }) {
       // 素材：直接读盘返回（宿主已解析好绝对路径）。视频会中途按 `Range: bytes=N-` 补数据，
       // 回整份会让播放器把整份当后半段拼，解到错位处提前 ended（动作被截断）。
       try {
-        const data = await fsPromises.readFile(resp.file);
+        const data = await readAssetFile(resp.file);
         const decision = parseRange(request.headers.get('range'), data.length);
         if (decision === 'unsatisfiable') {
           return new Response(null, {

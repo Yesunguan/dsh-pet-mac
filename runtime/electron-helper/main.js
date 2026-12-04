@@ -264,7 +264,10 @@ app.whenReady().then(() => {
   // 合盖/唤醒是任务栏按钮重建最集中的时刻：resume / unlock-screen 后把每只宠物重新摘一次。
   // powerMonitor 只能在 ready 之后使用，所以挂在这里而不是模块顶层。
   const reassertTaskbar = () => {
-    for (const win of petWindows.state.windows.values()) petWindows.keepOffTaskbar(win);
+    for (const win of petWindows.state.windows.values()) {
+      petWindows.keepOffTaskbar(win);
+      petWindows.applyMacPersistence(win);
+    }
   };
   powerMonitor.on('resume', reassertTaskbar);
   powerMonitor.on('unlock-screen', reassertTaskbar);

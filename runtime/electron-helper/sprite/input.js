@@ -147,12 +147,13 @@ Object.assign(PetSprite.prototype, {
     // 源码守卫只扫本函数开头 400 字符找上报调用，插到前面会把上报挤出窗口。
     if (e && Number.isFinite(e.clientX)) {
       const r = this.hitRect;
-      const px = e.clientX - this.margin.l;
-      const py = e.clientY - this.margin.t;
+      const wo = this.winOriginView();
+      const px = e.clientX + wo.x - this.pos.x;
+      const py = e.clientY + wo.y - this.pos.y;
       // 先按松手位置更新光标再摆位/显示，否则会重现拖拽前的位置（与浏览器 placeTip 同一处理）
       this.tipCursor = {
-        x: this.pos.x - this.margin.l + e.clientX,
-        y: this.pos.y - this.margin.t + e.clientY,
+        x: wo.x + e.clientX,
+        y: wo.y + e.clientY,
       };
       this.setTip(px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h);
     }
@@ -171,12 +172,6 @@ Object.assign(PetSprite.prototype, {
           xUp: e.screenX,
           yUp: e.screenY,
         };
-      }
-      // 拖拽松手：非终态工作状态恢复档位循环，否则回 idle。必须用 playOnce：switchTo(idle,false)
-      // 会 loop 播放、ended 永不触发，随机链就再也回不来。
-      // 睡觉：拖拽期间没换过动画、睡姿照播，这里不接回 idle，否则会把睡姿顶掉。
-      if (!this.sleeping && !this.resumeWorkStatusAnim()) {
-        if (this.animations.idle.length) this.playOnce(S.pick(this.animations.idle, this.anim));
       }
       // 释放位置 = 弹簧跟随后的实际包围盒左上角（不是指针目标：滞后时落点应跟随宠物实际位置）
       const px = this.pos.x;
@@ -224,6 +219,10 @@ Object.assign(PetSprite.prototype, {
           );
           this.startThrow(px, py, vel.vx, vel.vy);
         } else {
+          // 温柔原地放下时立刻回待机/工作状态；高速丢出时保留当前悬空动画到落地再切换，避免脱手一帧重解码掉帧
+          if (!this.sleeping && !this.resumeWorkStatusAnim()) {
+            if (this.animations.idle.length) this.playOnce(S.pick(this.animations.idle, this.anim));
+          }
           // customPos 语义 = 宠物中心的比例（position() 用 rx*W - halfW 还原左上角），松手无边界夹取
           this.customPos = { rx: (px + this.halfW) / VIEW.w, ry: (py + this.halfH) / VIEW.h };
           this.position();
@@ -328,26 +327,35 @@ Object.assign(PetSprite.prototype, {
       this.setInteractive(true);
       return;
     }
-    // 右键菜单/对话弹窗/待办面板开启：整窗保持可交互，关闭后恢复命中区判定
+    const r = this.hitRect;
+    const wo = this.winOriginView();
+    const wx = Number.isFinite(e.clientX) ? e.clientX : toLocal(e.screenX) - (wo.x + VIEW.x);
+    const wy = Number.isFinite(e.clientY) ? e.clientY : toLocal(e.screenY) - (wo.y + VIEW.y);
+    const px = wx + wo.x - this.pos.x;
+    const py = wy + wo.y - this.pos.y;
+    const inBody = px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    // 右键菜单/对话弹窗/待办面板开启：fixedStage 下仅身体或浮层区域保持可交互，其余桌面照常穿透
     if (this.menuOpen || this.chatOpen || this.todoOpen) {
       this.syncInputRegions(); // 级联菜单按悬停增减面板，及时更新占用区域
-      this.setInteractive(true);
+      if (CONFIG.fixedStage) {
+        const inControl = [
+          ...document.querySelectorAll('.dsh-pet-menu-column, .dsh-pet-chat, .dsh-pet-todo, .pet-bubble.is-clickable'),
+        ].some((el) => {
+          const cr = el.getBoundingClientRect();
+          return cr.width > 0 && cr.height > 0 && wx >= cr.left && wx <= cr.right && wy >= cr.top && wy <= cr.bottom;
+        });
+        this.setInteractive(inBody || inControl);
+      } else {
+        this.setInteractive(true);
+      }
       this.setTip(false); // 菜单/弹窗期间提示让位，不跟浮层抢注意力
       return;
     }
-    const r = this.hitRect;
-    // forwarded 事件坐标以窗口为原点；转换到 sprite 坐标要扣减窗口余量。异常时退回屏幕坐标推导：
-    // ÷scale 后减去窗口屏幕原点即窗口内坐标（hitRect/pos 均为 CSS 系）。
-    const wx = Number.isFinite(e.clientX) ? e.clientX : toLocal(e.screenX) - (this.pos.x + VIEW.x - this.margin.l);
-    const wy = Number.isFinite(e.clientY) ? e.clientY : toLocal(e.screenY) - (this.pos.y + VIEW.y - this.margin.t);
-    const px = wx - this.margin.l;
-    const py = wy - this.margin.t;
-    const inBody = px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
     // 快捷键与拖拽都只在"光标在身体上"时生效，与提示/穿透同源，避免另一套判定
     this.hoverBody = inBody;
     // 光标存视口坐标（窗口原点 + 窗口内坐标）：窗口随宠物移动时贴光标不会漂。必须在 setTip 之前
     // 更新——setTip 变显隐时会立刻渲染一次，晚一步就会用上一次的光标摆位。
-    if (inBody) this.tipCursor = { x: this.pos.x - this.margin.l + wx, y: this.pos.y - this.margin.t + wy };
+    if (inBody) this.tipCursor = { x: wo.x + wx, y: wo.y + wy };
     this.setInteractive(inBody);
     // 悬浮提示与可交互判定同源（同一个 inBody）：进身体出现，离开收起
     this.setTip(inBody);

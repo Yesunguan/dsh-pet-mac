@@ -27,12 +27,13 @@ Object.assign(PetSprite.prototype, {
       // 按规划落点插值而不是 dir × 距离：minDist/maxDist 为负时符号必须保留，
       // 否则规划往左、驱动往右，走完再跳回原本的方向。
       else ratioX = startRatio + (targetRatio - startRatio) * ((t - leadSec) / travelWindow);
-      // 移动的是窗口（宠物包围盒跟随），sprite 在本窗口内不动
+      const finished = !(t < duration - tailSec);
+      if (finished) this.moveRef = null;
+      // 移动的是窗口（宠物包围盒跟随）；macOS fixedStage 下改为直接更新 GPU translate3d
       this.sendBounds(ratioX * W - this.halfW, startYRatio * H - this.halfH);
-      if (t < duration - tailSec) {
+      if (!finished) {
         this.moveRef = requestAnimationFrame(step);
       } else {
-        this.moveRef = null;
         this.customPos = { rx: targetRatio, ry: startYRatio };
       }
     };
@@ -66,6 +67,8 @@ Object.assign(PetSprite.prototype, {
     if (this.dragFollow !== null) return;
     const token = ++this.dragFollowToken;
     let last = performance.now();
+    let x = this.pos.x;
+    let y = this.pos.y;
     const step = () => {
       if (this.dragFollowToken !== token) return;
       const target = this.dragTarget;
@@ -77,8 +80,6 @@ Object.assign(PetSprite.prototype, {
       const dt = Math.min((now - last) / 1000, 1 / 30);
       last = now;
       const vel = this.dragVel;
-      let x = this.pos.x;
-      let y = this.pos.y;
       vel.vx = S.springStep(vel.vx, x, target.x, dt, this.physics.throwPower);
       vel.vy = S.springStep(vel.vy, y, target.y, dt, this.physics.throwPower);
       x += vel.vx * dt;
@@ -104,6 +105,9 @@ Object.assign(PetSprite.prototype, {
   startThrow(px, py, vx, vy) {
     this.stopDragFollow();
     this.stopMove();
+    if (CONFIG.fixedStage && !this.menuOpen && !this.chatOpen && !this.todoOpen) {
+      this.setInteractive(false);
+    }
     // 边界 = 工作区并集：空洞是墙，屏缝不是墙（跨屏弹跳照旧）。confineToScreen 开启时改为锁定
     // 松手这一刻所在的那块屏，飞行途中不重取；relayout 改了屏数时由 throwStepRegion 退回不锁定。
     const lockScreen = this.confineToScreen ? S.screenOfBox(this.throwSpaceOf(), px, py) : -1;
@@ -114,7 +118,7 @@ Object.assign(PetSprite.prototype, {
     const step = () => {
       if (this.throwToken !== token) return;
       const now = performance.now();
-      const dt = (now - last) / 1000;
+      const dt = Math.min(Math.max((now - last) / 1000, 0), (S && Number(S.MAX_STEP_DT)) || 0.05);
       last = now;
       const fallingVy = state.vy; // 本帧积分前的竖直速度（正=下落）：即落地冲击速度
       // 每帧重取：显示器变化时 relayout() 会让缓存失效，res.screen 必须与这一份对应
@@ -179,7 +183,17 @@ Object.assign(PetSprite.prototype, {
         this.throwRef = null;
         this.throwState = null;
         this.customPos = { rx: (this.pos.x + this.halfW) / VIEW.w, ry: (this.pos.y + this.halfH) / VIEW.h };
+        this.sendBounds(res.x, res.y);
         window.__dshPetDebug.lastDragRelease = { x: this.pos.x, y: this.pos.y };
+        if (
+          this.animations?.drag?.includes(this.anim) &&
+          !this.sleeping &&
+          !this.frozen &&
+          !this.resumeWorkStatusAnim() &&
+          this.animations.idle?.length
+        ) {
+          this.playOnce(S.pick(this.animations.idle, this.anim));
+        }
         return;
       }
       this.throwRef = requestAnimationFrame(step);
@@ -245,13 +259,13 @@ Object.assign(PetSprite.prototype, {
     // spring：过阻尼弹簧跟随——没有行程时间，靠收敛判定自己收尾
     let last = performance.now();
     const vel = { vx: 0, vy: 0 };
+    let x = this.pos.x;
+    let y = this.pos.y;
     const step = () => {
       if (this.posFollowToken !== token) return;
       const now = performance.now();
       const dt = Math.min((now - last) / 1000, 1 / 30);
       last = now;
-      let x = this.pos.x;
-      let y = this.pos.y;
       vel.vx = S.springStep(vel.vx, x, px, dt, this.physics.throwPower);
       vel.vy = S.springStep(vel.vy, y, py, dt, this.physics.throwPower);
       x += vel.vx * dt;

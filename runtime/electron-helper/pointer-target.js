@@ -25,6 +25,23 @@ const FEET_Y = 330;
  * @param margins - 渲染端上报的窗口余量（DIP）。
  */
 function spriteHitRect(bounds, margins) {
+  if (
+    margins &&
+    Number.isFinite(margins.bodyScreenX) &&
+    Number.isFinite(margins.bodyScreenY) &&
+    Number.isFinite(margins.size) &&
+    margins.size > 0
+  ) {
+    const stageW = margins.size;
+    const stageH = (stageW * CANVAS_H) / STAGE_W;
+    const bottomPad = (stageH * (CANVAS_H - FEET_Y)) / CANVAS_H;
+    return {
+      left: margins.bodyScreenX + (HIT_BOX.x0 / STAGE_W) * stageW,
+      top: margins.bodyScreenY + bottomPad + (HIT_BOX.y0 / CANVAS_H) * stageH,
+      right: margins.bodyScreenX + (HIT_BOX.x1 / STAGE_W) * stageW,
+      bottom: margins.bodyScreenY + bottomPad + (HIT_BOX.y1 / CANVAS_H) * stageH,
+    };
+  }
   const legacy = Math.round(bounds.width / 4);
   const ml = Number.isFinite(margins?.l) ? margins.l : legacy;
   const mt = Number.isFinite(margins?.t) ? margins.t : legacy;
@@ -56,11 +73,29 @@ const OFF_BODY_RELEASE_MS = 400;
  * @returns 分区。
  */
 function pointerZone(bounds, point, margins) {
-  const inWindow =
+  let inWindow =
     point.x >= bounds.x &&
     point.x < bounds.x + bounds.width &&
     point.y >= bounds.y &&
     point.y < bounds.y + bounds.height;
+  if (
+    inWindow &&
+    margins &&
+    Number.isFinite(margins.bodyScreenX) &&
+    Number.isFinite(margins.bodyScreenY) &&
+    Number.isFinite(margins.size) &&
+    margins.size > 0
+  ) {
+    const ml = Number.isFinite(margins.l) ? margins.l : Math.round(margins.size * 0.5);
+    const mt = Number.isFinite(margins.t) ? margins.t : ml;
+    const stageH = (margins.size * CANVAS_H) / STAGE_W;
+    const bottomPad = (stageH * (CANVAS_H - FEET_Y)) / CANVAS_H;
+    const lx = margins.bodyScreenX - ml;
+    const ly = margins.bodyScreenY - mt;
+    const lw = margins.size + ml * 2;
+    const lh = stageH + bottomPad + mt + ml;
+    inWindow = point.x >= lx && point.x < lx + lw && point.y >= ly && point.y < ly + lh;
+  }
   if (!inWindow) return 'outside';
   const r = spriteHitRect(bounds, margins);
   const inSprite = point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom;

@@ -30,6 +30,18 @@ import { ROUTE_PATH } from '../shared/constants.ts';
  *  会先被卡死；先按内容取宽，再由 max-width 收口。box-sizing 钉死 content-box，避免宿主
  *  全局 border-box 把内边距算进宽度；断词用 break-word，数字与单位不会被拆行。
  */
+const BUBBLE_LIGHT_VARS =
+  '--pb-bg:rgba(255,255,255,.86);--pb-tail:rgba(255,255,255,.86);--pb-fg:#1d1d1f;--pb-strong:#111827;' +
+  '--pb-muted:rgba(60,60,67,.62);--pb-border:rgba(255,255,255,.72);--pb-tag-border:rgba(43,43,43,.25);' +
+  '--pb-shadow:0 calc(var(--f)*0.1978) calc(var(--f)*0.7692) rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.08),0 0 0 .5px rgba(15,23,42,.1),inset 0 1px 0 rgba(255,255,255,.9);' +
+  '--pb-bar-bg:rgba(43,43,43,.12);--pb-err:#d94f3d;--pb-peak:#e53935;--pb-idle:#2e9e4f;--pb-in:#3f6ea8;--pb-out:#b4703c';
+
+const BUBBLE_DARK_VARS =
+  '--pb-bg:rgba(24,29,42,.82);--pb-tail:rgba(24,29,42,.82);--pb-fg:rgba(245,247,252,.94);--pb-strong:#fff;' +
+  '--pb-muted:rgba(235,235,245,.6);--pb-border:rgba(255,255,255,.2);--pb-tag-border:rgba(235,235,245,.28);' +
+  '--pb-shadow:0 calc(var(--f)*0.22) calc(var(--f)*0.82) rgba(0,0,0,.46),0 2px 6px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.22);' +
+  '--pb-bar-bg:rgba(255,255,255,.14);--pb-err:#ff6b60;--pb-peak:#ff6b60;--pb-idle:#59d17b;--pb-in:#6ea8ff;--pb-out:#f2a365';
+
 const bubbleCss = [
   // 本地字体：由 host 从 assets/fonts 提供；font-display:swap 先回退后切换。
   `@font-face{font-family:"ShangshouSoftCandy";src:url("${ROUTE_PATH}/font/上首软糖体.ttf") format("truetype");font-display:swap;font-weight:400}`,
@@ -41,35 +53,41 @@ const bubbleCss = [
     'box-sizing:content-box;' +
     'padding:calc(var(--f)*0.4835) calc(var(--f)*0.6593);' +
     'border-radius:calc(var(--f)*0.7692);' +
-    'background:rgba(255,255,255,.92);' +
+    BUBBLE_LIGHT_VARS +
+    ';' +
+    'background:var(--pb-bg);' +
     '--f0:var(--dsh-pet-font-bubble,calc(var(--dsh-pet-size)*0.0455));--f:var(--f0);' +
-    'color:#2b2b2b;font-family:var(--dsh-pet-font-family,"ShangshouSoftCandy","Yuanti SC","YouYuan","幼圆","Comic Sans MS","PingFang SC","Microsoft YaHei",sans-serif);' +
+    'color:var(--pb-fg);font-family:var(--dsh-pet-font-family,"ShangshouSoftCandy","Yuanti SC","YouYuan","幼圆","Comic Sans MS","PingFang SC","Microsoft YaHei",sans-serif);' +
     'font-size:var(--f);line-height:1.6;z-index:3;pointer-events:none;' +
-    'box-shadow:0 calc(var(--f)*0.1978) calc(var(--f)*0.7692) rgba(0,0,0,.14),0 1px 3px rgba(0,0,0,.08);' +
-    'backdrop-filter:blur(6px);opacity:0;transition:opacity .25s ease;' +
+    'box-shadow:var(--pb-shadow);' +
+    'backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);opacity:0;transition:opacity .25s ease;' +
     'white-space:normal;overflow-wrap:break-word}',
+  'body[data-ds-dark-theme] .dsh-pet-bubble{' + BUBBLE_DARK_VARS + '}',
+  '@media (prefers-color-scheme:dark){html:not([data-ds-theme-source="light"]) .dsh-pet-bubble{' +
+    BUBBLE_DARK_VARS +
+    '}}',
   // 底部尾巴：小三角指向下方宠物，尺寸锚字号。
   '.dsh-pet-bubble::after{content:"";position:absolute;left:50%;bottom:calc(var(--f)*-0.3736);' +
     'transform:translateX(-50%);border:calc(var(--f)*0.3736) solid transparent;' +
-    'border-top-color:rgba(255,255,255,.92);border-bottom:none}',
+    'border-top-color:var(--pb-tail);border-bottom:none}',
   '.dsh-pet-bubble.is-on{opacity:1}',
   // 碎碎念变体：字号缩到余额气泡的 0.75，宽度下限更窄，上限与折行规则相同。
   '.dsh-pet-bubble.dsh-pet-whisper{font-size:calc(var(--f)*0.7473);' +
     'min-width:calc(var(--f)*2.1978);max-width:min(calc(var(--f)*10.989),100%)}',
   // 配图样式在 shared 的 MEME_BUBBLE_CSS，这里只保留标题与行样式。
-  '.dsh-pet-bubble .pet-bub-title{font-size:calc(var(--f)*0.7692);color:rgba(43,43,43,.6);margin-bottom:calc(var(--f)*0.1978)}',
+  '.dsh-pet-bubble .pet-bub-title{font-size:calc(var(--f)*0.7692);color:var(--pb-muted);margin-bottom:calc(var(--f)*0.1978)}',
   '.dsh-pet-bubble .pet-bub-row{display:flex;justify-content:space-between;gap:calc(var(--f)*0.6593);flex-wrap:wrap}',
   // 档位行由多个片段拼成：只在片段之间换行，片段内部不拆字，避免竖排。
   '.dsh-pet-bubble .pet-bub-row>span{white-space:nowrap}',
-  '.dsh-pet-bubble .pet-bub-sub{font-size:calc(var(--f)*0.7692);color:rgba(43,43,43,.6)}',
-  '.dsh-pet-bubble .pet-bub-val{font-variant-numeric:tabular-nums;font-weight:650;color:#1f1f1f}',
-  '.dsh-pet-bubble .pet-bub-err{color:#d94f3d;font-size:calc(var(--f)*0.7692)}',
-  '.dsh-pet-bubble .pet-bub-tag{margin-left:calc(var(--f)*0.2857);font-size:calc(var(--f)*0.4835);color:rgba(43,43,43,.55);border:1px solid rgba(43,43,43,.25);' +
+  '.dsh-pet-bubble .pet-bub-sub{font-size:calc(var(--f)*0.7692);color:var(--pb-muted)}',
+  '.dsh-pet-bubble .pet-bub-val{font-variant-numeric:tabular-nums;font-weight:650;color:var(--pb-strong)}',
+  '.dsh-pet-bubble .pet-bub-err{color:var(--pb-err);font-size:calc(var(--f)*0.7692)}',
+  '.dsh-pet-bubble .pet-bub-tag{margin-left:calc(var(--f)*0.2857);font-size:calc(var(--f)*0.4835);color:var(--pb-muted);border:1px solid var(--pb-tag-border);' +
     'border-radius:calc(var(--f)*0.2857);padding:0 calc(var(--f)*0.1978);vertical-align:1px}',
   // 峰/谷计价档位：峰红、谷绿。
   '.dsh-pet-bubble .pet-bub-tier{font-weight:700}',
-  '.dsh-pet-bubble .pet-bub-tier-peak{color:#e53935}',
-  '.dsh-pet-bubble .pet-bub-tier-idle{color:#2e9e4f}',
+  '.dsh-pet-bubble .pet-bub-tier-peak{color:var(--pb-peak)}',
+  '.dsh-pet-bubble .pet-bub-tier-idle{color:var(--pb-idle)}',
   // 展开态：每个窗口一行，进度条长度等于已用百分比。
   // 气泡默认不挡宿主页面，只有可展开的余额气泡才开命中。
   '.dsh-pet-bubble.is-clickable{pointer-events:auto;cursor:pointer}',
@@ -78,27 +96,27 @@ const bubbleCss = [
   // 淡出：换内容前先透明，换完去掉这个类再淡入。
   '.dsh-pet-bubble.is-on.is-fading{opacity:0}',
   '.dsh-pet-bubble .pet-bub-quota{display:flex;align-items:center;gap:calc(var(--f)*0.4);margin:calc(var(--f)*0.13) 0}',
-  '.dsh-pet-bubble .pet-bub-quota-label{flex:none;min-width:calc(var(--f)*1.9);font-size:calc(var(--f)*0.7692);color:rgba(43,43,43,.6)}',
-  '.dsh-pet-bubble .pet-bub-quota-bar{flex:1 1 auto;height:calc(var(--f)*0.5);border-radius:calc(var(--f)*0.25);background:rgba(43,43,43,.12);overflow:hidden}',
+  '.dsh-pet-bubble .pet-bub-quota-label{flex:none;min-width:calc(var(--f)*1.9);font-size:calc(var(--f)*0.7692);color:var(--pb-muted)}',
+  '.dsh-pet-bubble .pet-bub-quota-bar{flex:1 1 auto;height:calc(var(--f)*0.5);border-radius:calc(var(--f)*0.25);background:var(--pb-bar-bg);overflow:hidden}',
   '.dsh-pet-bubble .pet-bub-quota-fill{display:block;height:100%;border-radius:inherit;background:#2e9e4f}',
   '.dsh-pet-bubble .pet-bub-quota-fill.pet-bub-quota-warn{background:#e8952f}',
   '.dsh-pet-bubble .pet-bub-quota-fill.pet-bub-quota-crit{background:#e53935}',
-  '.dsh-pet-bubble .pet-bub-quota-used{flex:none;min-width:calc(var(--f)*2.2);text-align:right;font-variant-numeric:tabular-nums;font-weight:650;color:#1f1f1f}',
-  '.dsh-pet-bubble .pet-bub-quota-reset{flex:none;min-width:calc(var(--f)*2.6);text-align:right;font-size:calc(var(--f)*0.7692);color:rgba(43,43,43,.6)}',
+  '.dsh-pet-bubble .pet-bub-quota-used{flex:none;min-width:calc(var(--f)*2.2);text-align:right;font-variant-numeric:tabular-nums;font-weight:650;color:var(--pb-strong)}',
+  '.dsh-pet-bubble .pet-bub-quota-reset{flex:none;min-width:calc(var(--f)*2.6);text-align:right;font-size:calc(var(--f)*0.7692);color:var(--pb-muted)}',
   // 用量页（第三页）：三行两列占满展开态宽度，总量是唯一的大字。
   // 配色只给进/出两处强调，其余沿用次级灰——同页里超过两种彩色会盖过数值本身。
   '.dsh-pet-bubble .pet-bub-usage{display:flex;flex-direction:column;gap:calc(var(--f)*0.22);margin:calc(var(--f)*0.1) 0}',
   '.dsh-pet-bubble .pet-bub-usage-line{display:flex;align-items:baseline;justify-content:space-between;gap:calc(var(--f)*0.8);line-height:1.45}',
-  '.dsh-pet-bubble .pet-bub-usage-title{font-size:calc(var(--f)*0.7692);color:rgba(43,43,43,.62)}',
-  '.dsh-pet-bubble .pet-bub-usage-total{font-size:calc(var(--f)*1.45);line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#1f1f1f}',
-  '.dsh-pet-bubble .pet-bub-usage-in{font-size:calc(var(--f)*0.7692);font-variant-numeric:tabular-nums;color:#3f6ea8}',
-  '.dsh-pet-bubble .pet-bub-usage-out{font-size:calc(var(--f)*0.7692);font-variant-numeric:tabular-nums;color:#b4703c}',
-  '.dsh-pet-bubble .pet-bub-usage-period{font-size:calc(var(--f)*0.7692);color:rgba(43,43,43,.62)}',
-  '.dsh-pet-bubble .pet-bub-usage-spend{font-size:calc(var(--f)*0.7692);font-weight:650;font-variant-numeric:tabular-nums;color:#1f1f1f}',
+  '.dsh-pet-bubble .pet-bub-usage-title{font-size:calc(var(--f)*0.7692);color:var(--pb-muted)}',
+  '.dsh-pet-bubble .pet-bub-usage-total{font-size:calc(var(--f)*1.45);line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--pb-strong)}',
+  '.dsh-pet-bubble .pet-bub-usage-in{font-size:calc(var(--f)*0.7692);font-variant-numeric:tabular-nums;color:var(--pb-in)}',
+  '.dsh-pet-bubble .pet-bub-usage-out{font-size:calc(var(--f)*0.7692);font-variant-numeric:tabular-nums;color:var(--pb-out)}',
+  '.dsh-pet-bubble .pet-bub-usage-period{font-size:calc(var(--f)*0.7692);color:var(--pb-muted)}',
+  '.dsh-pet-bubble .pet-bub-usage-spend{font-size:calc(var(--f)*0.7692);font-weight:650;font-variant-numeric:tabular-nums;color:var(--pb-strong)}',
   // 进出比例条：两段按真实占比分宽，颜色与下面的数字一一对应；占比极小时只留一条细线，不放大。
-  '.dsh-pet-bubble .pet-bub-usage-bar{display:flex;height:calc(var(--f)*0.3);border-radius:calc(var(--f)*0.15);overflow:hidden;background:rgba(43,43,43,.1);margin:calc(var(--f)*0.05) 0}',
-  '.dsh-pet-bubble .pet-bub-usage-bar-in{display:block;height:100%;background:#3f6ea8}',
-  '.dsh-pet-bubble .pet-bub-usage-bar-out{display:block;height:100%;background:#b4703c}',
+  '.dsh-pet-bubble .pet-bub-usage-bar{display:flex;height:calc(var(--f)*0.3);border-radius:calc(var(--f)*0.15);overflow:hidden;background:var(--pb-bar-bg);margin:calc(var(--f)*0.05) 0}',
+  '.dsh-pet-bubble .pet-bub-usage-bar-in{display:block;height:100%;background:var(--pb-in)}',
+  '.dsh-pet-bubble .pet-bub-usage-bar-out{display:block;height:100%;background:var(--pb-out)}',
 ].join('\n');
 
 /** 注入气泡样式，每页只注入一次。 */

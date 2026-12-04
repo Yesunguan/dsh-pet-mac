@@ -42,18 +42,27 @@ export function tooltipPlacement(
   return { x, y };
 }
 
+const TOOLTIP_LIGHT_VARS =
+  '--ptip-bg:linear-gradient(155deg,rgba(255,255,255,.8),rgba(242,247,255,.68));' +
+  '--ptip-fg:#1d1d1f;--ptip-border:rgba(255,255,255,.72);' +
+  '--ptip-shadow:0 calc(var(--dsh-pet-size,var(--pet-size,462px))*0.005) calc(var(--dsh-pet-size,var(--pet-size,462px))*0.016) rgba(15,23,42,.18),0 0 0 .5px rgba(15,23,42,.1),inset 0 1px 0 rgba(255,255,255,.9)';
+
+const TOOLTIP_DARK_VARS =
+  '--ptip-bg:linear-gradient(155deg,rgba(36,42,58,.78),rgba(18,22,34,.7));' +
+  '--ptip-fg:rgba(245,247,252,.95);--ptip-border:rgba(255,255,255,.22);' +
+  '--ptip-shadow:0 calc(var(--dsh-pet-size,var(--pet-size,462px))*0.006) calc(var(--dsh-pet-size,var(--pet-size,462px))*0.018) rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.24)';
+
 /** 提示框样式 —— 两端注入同一份（浏览器并入插件 CSS，桌面由 renderer.js 建 style 标签）。 */
 export const TOOLTIP_CSS = [
-  '.pet-tooltip{',
+  '.pet-tooltip{' + TOOLTIP_LIGHT_VARS + ';',
   // fixed + 坐标由 JS 按光标写：left/top 只是未定位前的兜底，不会真的显示
   'position:fixed;left:0;top:0;',
   'max-width:calc(var(--dsh-pet-size,var(--pet-size,462px))*0.8);',
   'padding:calc(var(--dsh-pet-size,var(--pet-size,462px))*0.010) calc(var(--dsh-pet-size,var(--pet-size,462px))*0.021);',
-  'border-radius:calc(var(--dsh-pet-size,var(--pet-size,462px))*0.016);',
-  // 白底黑字：对齐原生提示的观感，深色胶囊落在浅色宠物身上太抢眼
-  'background:rgba(255,255,255,.96);color:#1f1f1f;',
-  // 细边框：白底压在浅色宠物或浅色页面上会糊成一片，靠它划出轮廓
-  'border:1px solid rgba(0,0,0,.12);',
+  'border-radius:calc(var(--dsh-pet-size,var(--pet-size,462px))*0.022);',
+  'background:var(--ptip-bg);color:var(--ptip-fg);',
+  'border:1px solid var(--ptip-border);',
+  'backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);',
   // 字体与气泡同一套；字体族走全局配置变量（注入在 documentElement），继承不到宠物根容器
   'font-family:var(--dsh-pet-font-family,"ShangshouSoftCandy","Yuanti SC","YouYuan","幼圆","Comic Sans MS","PingFang SC","Microsoft YaHei",sans-serif);',
   // 字号对齐 Windows 原生提示（9pt ≈ 12px）：462px 的宠物下 0.026 → 约 12px。
@@ -61,9 +70,12 @@ export const TOOLTIP_CSS = [
   'font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;',
   // nowrap + 截断：宽度锁成一行才好和光标一起摆（换行会让宽度随位置跳变）
   'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
-  // 不设 backdrop-filter：白底没必要，原生提示也没有毛玻璃
-  'box-shadow:0 calc(var(--dsh-pet-size,var(--pet-size,462px))*0.004) calc(var(--dsh-pet-size,var(--pet-size,462px))*0.013) rgba(0,0,0,.18);',
+  'box-shadow:var(--ptip-shadow);',
   // 层级低于气泡：两者不抢同一块地方（提示跟光标、气泡在头顶），保留层序只是兜底
   'opacity:0;transition:opacity .12s ease;pointer-events:none;z-index:2}',
+  'body[data-ds-dark-theme] .pet-tooltip{' + TOOLTIP_DARK_VARS + '}',
+  '@media (prefers-color-scheme:dark){html:not([data-ds-theme-source="light"]) .pet-tooltip{' +
+    TOOLTIP_DARK_VARS +
+    '}}',
   '.pet-tooltip.is-on{opacity:1}',
 ].join('');

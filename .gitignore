@@ -15,3 +15,4 @@ _probe_*
 artifacts/*.tgz
 artifacts/*.tgz.*
 artifacts/_install-check/
+runtime/electron-helper/*.node
