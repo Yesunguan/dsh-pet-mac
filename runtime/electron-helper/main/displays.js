@@ -25,7 +25,8 @@ function createDisplaySync({ screen, petWindows, dpi }) {
       if (win.isDestroyed()) continue;
       // 显示器拓扑变化同样是任务栏按钮重建的时机
       petWindows.keepOffTaskbar(win);
-      win.webContents.send('pet:displays', geo);
+      const stage = typeof petWindows.updateFixedStage === 'function' ? petWindows.updateFixedStage(win, geo) : null;
+      win.webContents.send('pet:displays', stage ? { ...geo, stage } : geo);
     }
     console.error('[dsh-pet-desktop-helper] displays changed: ' + JSON.stringify(geo));
     // 主屏缩放可能一起变了：线性化生效期间 screen API 只报被强制的值，真实值只能靠探测子进程拿；

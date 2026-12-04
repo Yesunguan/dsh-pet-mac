@@ -119,8 +119,8 @@ Object.assign(PetSprite.prototype, {
     // DOM：sprite 钉在窗口内 (margin.l, margin.t)；宠物"位置"= sprite 位置，窗口随余量外扩
     this.el = document.createElement('div');
     this.el.className = 'pet-sprite';
-    this.el.style.left = this.margin.l + 'px';
-    this.el.style.top = this.margin.t + 'px';
+    this.el.style.left = CONFIG.fixedStage ? '0px' : this.margin.l + 'px';
+    this.el.style.top = CONFIG.fixedStage ? '0px' : this.margin.t + 'px';
     this.el.style.setProperty('--pet-size', this.size + 'px');
     // 字号（配置 font）：按本宠物尺寸算好最终 px 注入，气泡与提示的 CSS 读这两个变量
     const fontPx = S.resolveFontPx(this.font, this.size);
@@ -156,16 +156,17 @@ Object.assign(PetSprite.prototype, {
       e.preventDefault();
       this.toggleBalanceDetail();
     });
-    // 悬浮提示：this.el 内的绝对定位浮层，位置与翻边由 renderTip 决定，样式走 shared 的 TOOLTIP_CSS。
+    // 悬浮提示：position:fixed 节点在 fixedStage 下必须挂到未受 transform 影响的 rootEl 上
     this.tip = document.createElement('div');
     this.tip.className = S.TOOLTIP_CLASS;
     this.tip.setAttribute('aria-hidden', 'true');
+    this.tip.style.setProperty('--dsh-pet-font-tip', fontPx.tip + 'px');
 
     stage.appendChild(this.videoA);
     stage.appendChild(this.videoB);
     stage.appendChild(this.hit);
     this.el.appendChild(this.bubble);
-    this.el.appendChild(this.tip);
+    (CONFIG.fixedStage ? rootEl : this.el).appendChild(this.tip);
     this.el.appendChild(stage);
     rootEl.appendChild(this.el);
     this.position();

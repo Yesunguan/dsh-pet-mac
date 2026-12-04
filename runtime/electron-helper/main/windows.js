@@ -11,6 +11,16 @@ const { pointerZone, decideWindowIgnore } = require('../pointer-target.js');
 const { TOPMOST_WATCHDOG_ENABLED, TOPMOST_WATCHDOG_TICK_MS } = require('../topmost-watchdog.js');
 const { TASKBAR_WATCHDOG_TICK_MS, shouldRunTaskbarWatchdog } = require('../taskbar-watchdog.js');
 
+/** macOS native window helper: sets NSWindowCollectionBehaviorStationary so Reveal Desktop / Expose does not hide the pet. */
+let macWindowHelper = null;
+if (process.platform === 'darwin') {
+  try {
+    macWindowHelper = require('../mac-window-helper.node');
+  } catch {
+    macWindowHelper = null;
+  }
+}
+
 /** 兜底通道的光标轮询间隔（ms）。 */
 const POINTER_POLL_MS = 60;
 
@@ -52,6 +62,8 @@ function createWindows({
   const windowIgnore = new Map();
   /** 每窗口「渲染端正拿着鼠标输入」标记，由渲染端经 pet:input-busy 上报 */
   const inputBusy = new Map();
+  /** macOS 固定大画布舞台模式：窗口停在桌面面板外接矩形不挪动，渲染端用 GPU translate3d 移动人物 */
+  const fixedStages = new Map();
   /** 新渲染端把菜单/聊天框局部矩形单独上报，避免忙碌态下整窗透明余量吞点击 */
   const inputRegions = new Map();
   /** 每窗口「光标停在余量区且非 busy」的连续时长（ms）：到点由兜底通道强制恢复穿透 */
@@ -63,6 +75,7 @@ function createWindows({
 
   /** 把当前全量宠物状态广播给所有窗口（碰撞检测的共享站场）。 */
   function broadcastPetStates() {
+    if (windows.size <= 1) return;
     const states = {};
     for (const [pid, s] of petStates) {
       states[pid] = { x: s.x, y: s.y, vx: s.vx, vy: s.vy, size: s.size, bottomPad: s.bottomPad };
@@ -121,6 +134,16 @@ function createWindows({
     win.setSkipTaskbar(true);
   }
 
+  /** Reapply macOS stationary collectionBehavior after Electron calls that reset NSWindow flags. */
+  function applyMacPersistence(win) {
+    if (process.platform !== 'darwin' || !macWindowHelper || !win || win.isDestroyed()) return;
+    try {
+      macWindowHelper.makeStationary(win.getNativeWindowHandle());
+    } catch {
+      /* ignore native helper failure */
+    }
+  }
+
   /** 把窗口从任务栏摘掉：show 后 Shell 会异步重建按钮，紧跟一次 0ms 的第二次调用才算数。 */
   function keepOffTaskbar(win) {
     reassertTaskbar(win);
@@ -150,10 +173,11 @@ function createWindows({
   function startPointerFallback(win) {
     const pointerTimer = setInterval(() => {
       if (pointerFallbackPaused || win.isDestroyed()) return;
+      const busy = inputBusy.get(win.id) === true;
+      if (busy && inputRegions.get(win.id)?.dragging === true) return;
       const bounds = win.getBounds();
       if (bounds.width < 8 || bounds.height < 8) return; // 尺寸还没落定（首帧上报前）
       const ignoring = windowIgnore.get(win.id) !== false;
-      const busy = inputBusy.get(win.id) === true;
       const point = dpi.currentPointer();
       const margin = winMargins.get(win.id);
       const zone = pointerZone(bounds, point, margin);
@@ -183,6 +207,7 @@ function createWindows({
       if (!due) return;
       lastTopmostAssertMs = nowMs;
       win.setAlwaysOnTop(true, topmostLevel(process.platform));
+      applyMacPersistence(win);
     }, TOPMOST_WATCHDOG_TICK_MS);
     return () => clearInterval(topmostTimer);
   }
@@ -218,11 +243,48 @@ function createWindows({
     };
   }
 
+  /** macOS 固定透明舞台区域：取完整面板并集外接矩形，窗口静止不动以消除 AppKit/WindowServer 挪窗卡顿 */
+  function computeStageBounds(geo) {
+    const list = (geo && geo.panels && geo.panels.length ? geo.panels : geo && geo.areas) || [geo.hull];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxR = -Infinity;
+    let maxB = -Infinity;
+    for (const r of list) {
+      if (!r) continue;
+      if (r.x < minX) minX = r.x;
+      if (r.y < minY) minY = r.y;
+      if (r.x + r.width > maxR) maxR = r.x + r.width;
+      if (r.y + r.height > maxB) maxB = r.y + r.height;
+    }
+    if (!Number.isFinite(minX)) return { ...geo.hull };
+    return {
+      x: Math.round(minX) || 0,
+      y: Math.round(minY) || 0,
+      width: Math.max(1, Math.round(maxR - minX)),
+      height: Math.max(1, Math.round(maxB - minY)),
+    };
+  }
+
+  /** 显示器拓扑变化时同步更新固定舞台尺寸 */
+  function updateFixedStage(win, geo) {
+    if (!fixedStages.has(win.id) || !win || win.isDestroyed()) return null;
+    const stage = computeStageBounds(geo);
+    fixedStages.set(win.id, stage);
+    win.setContentBounds(stage, false);
+    applyMacPersistence(win);
+    return stage;
+  }
+
   /** 一只宠物一个窗口；返回窗口，泵与清理都在这里装好。 */
   function createPetWindow(pet, geo, scale) {
-    const win = new BrowserWindow(windowOptions(petWindowSize(pet.size * scale), geo.hull));
+    const useFixedStage = process.platform === 'darwin';
+    const stage = useFixedStage ? computeStageBounds(geo) : null;
+    const win = new BrowserWindow(windowOptions(stage ? stage : petWindowSize(pet.size * scale), stage || geo.hull));
+    if (stage) fixedStages.set(win.id, stage);
     win.setAlwaysOnTop(true, topmostLevel(process.platform));
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    applyMacPersistence(win);
     // 被遮挡的窗口默认暂停渲染，表现成「消失」；关掉后台节流让它持续渲染
     win.webContents.setBackgroundThrottling(false);
     // 屏蔽 Electron 默认右键菜单：右键菜单由渲染端统一自绘，绝无双菜单
@@ -230,10 +292,14 @@ function createWindows({
     // 页面级缩放与渲染端 CONFIG.scale 同源；show:false 的窗口 zoomFactor 不生效，须加载后设置
     win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(scale));
     setWindowIgnore(win, true);
-    win.on('show', () => keepOffTaskbar(win));
+    win.on('show', () => {
+      keepOffTaskbar(win);
+      applyMacPersistence(win);
+    });
     win.once('ready-to-show', () => {
       keepOffTaskbar(win);
       win.showInactive();
+      applyMacPersistence(win);
     });
     // 兜底显示：paintWhenInitiallyHidden:false 时可能不产出首帧，ready-to-show 永不触发
     win.webContents.once('did-finish-load', () => {
@@ -248,13 +314,14 @@ function createWindows({
       stopTopmostWatchdog();
       windows.delete(pet.id);
       lastRequestedBounds.delete(win.id);
+      fixedStages.delete(win.id);
       winMargins.delete(win.id);
       windowIgnore.delete(win.id);
       inputBusy.delete(win.id);
       inputRegions.delete(win.id);
       offBodyMs.delete(win.id);
     });
-    win.loadFile(path.join(helperDir, 'index.html'), { query: windowQuery(pet, geo, scale) }).catch((error) => {
+    win.loadFile(path.join(helperDir, 'index.html'), { query: windowQuery(pet, geo, scale, stage) }).catch((error) => {
       console.error(`[dsh-pet-desktop-helper] page load failed (${pet.id}):`, error);
       win.destroy();
     });
@@ -262,7 +329,7 @@ function createWindows({
   }
 
   /** 渲染端首帧需要的全部参数：几何逐屏注入，运行期变化再经 pet:displays 推送。 */
-  function windowQuery(pet, geo, scale) {
+  function windowQuery(pet, geo, scale, stage) {
     return {
       configUrl: process.env.DSH_PET_CONFIG_URL || 'http://127.0.0.1:3080/dsh-pet-dshwe-7340/config',
       bridge: isBridge ? '1' : '0',
@@ -278,6 +345,15 @@ function createWindows({
       topInsetRatio: String(geo.topInsetRatio),
       panels: JSON.stringify(geo.panels),
       primaryIndex: String(geo.primaryIndex),
+      ...(stage
+        ? {
+            fixedStage: '1',
+            stageX: String(stage.x),
+            stageY: String(stage.y),
+            stageW: String(stage.width),
+            stageH: String(stage.height),
+          }
+        : {}),
     };
   }
 
@@ -290,13 +366,25 @@ function createWindows({
   }
 
   return {
-    state: { windows, lastRequestedBounds, winMargins, windowIgnore, inputBusy, inputRegions, offBodyMs, petStates },
+    state: {
+      windows,
+      lastRequestedBounds,
+      fixedStages,
+      winMargins,
+      windowIgnore,
+      inputBusy,
+      inputRegions,
+      offBodyMs,
+      petStates,
+    },
     create: createPetWindows,
     geometry: deskGeometry,
+    updateFixedStage,
     setWindowIgnore,
     updatePetState,
     broadcastPetStates,
     keepOffTaskbar,
+    applyMacPersistence,
     stopTaskbarWatchdog,
     setPointerFallbackPaused: (paused) => {
       pointerFallbackPaused = paused;

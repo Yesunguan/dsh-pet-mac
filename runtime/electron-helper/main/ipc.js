@@ -18,6 +18,77 @@ const { decideWindowIgnore } = require('../pointer-target.js');
  * @param deps.petRoute - 宠物路由前缀。
  */
 function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute }) {
+  // 窗口位移合并（macOS 160Hz 下 win.setPosition/setContentBounds 单次耗时可达 7~10ms，
+  // 逐条硬执行会积压出 40~58ms 的旧坐标队列并阻塞 bridge://；按窗口合并只落最新一帧坐标）。
+  const pendingBoundsMoves = new Map();
+  const appliedBoundsSize = new Map();
+  const moveTiming = new Map();
+
+  function scheduleBoundsApply(win, rect) {
+    const winId = win.id;
+    let entry = pendingBoundsMoves.get(winId);
+    if (!entry) {
+      entry = { win, rect, timer: null, useImmediate: false, cleanupBound: false };
+      pendingBoundsMoves.set(winId, entry);
+      if (typeof win.once === 'function') {
+        entry.cleanupBound = true;
+        win.once('closed', () => {
+          const cur = pendingBoundsMoves.get(winId);
+          if (cur) {
+            if (cur.timer) {
+              if (cur.useImmediate) clearImmediate(cur.timer);
+              else clearTimeout(cur.timer);
+            }
+            pendingBoundsMoves.delete(winId);
+          }
+          appliedBoundsSize.delete(winId);
+          moveTiming.delete(winId);
+        });
+      }
+    }
+    entry.rect = rect;
+    if (entry.timer) return;
+
+    const timing = moveTiming.get(winId) || { lastEnd: 0, lastExec: 0 };
+    const elapsedSinceEnd = performance.now() - timing.lastEnd;
+    // 上一次 Cocoa 挪窗较慢（>2ms）时从结束时刻起留出 4~10ms 给 I/O 与 WindowServer，避免主线程持续被拖进 >6.25ms 的队列雪崩
+    const cooldownMs = timing.lastExec > 2 ? Math.min(Math.max(4, Math.ceil(timing.lastExec * 0.7)), 10) : 0;
+    const waitMs = Math.max(0, Math.ceil(cooldownMs - elapsedSinceEnd));
+
+    const flush = () => {
+      const cur = pendingBoundsMoves.get(winId);
+      if (!cur) return;
+      cur.timer = null;
+      cur.useImmediate = false;
+      const targetWin = cur.win;
+      const nextRect = cur.rect;
+      if (!nextRect || !targetWin || targetWin.isDestroyed()) return;
+      const t0 = performance.now();
+      const sizeKey = nextRect.width + ',' + nextRect.height;
+      const sx = nextRect.x || 0;
+      const sy = nextRect.y || 0;
+      try {
+        if (appliedBoundsSize.get(winId) === sizeKey) {
+          targetWin.setPosition(sx, sy, false);
+        } else {
+          appliedBoundsSize.set(winId, sizeKey);
+          targetWin.setContentBounds({ x: sx, y: sy, width: nextRect.width || 0, height: nextRect.height || 0 }, false);
+        }
+      } finally {
+        const end = performance.now();
+        moveTiming.set(winId, { lastEnd: end, lastExec: end - t0 });
+      }
+    };
+
+    if (waitMs <= 0) {
+      entry.useImmediate = true;
+      entry.timer = setImmediate(flush);
+    } else {
+      entry.useImmediate = false;
+      entry.timer = setTimeout(flush, waitMs);
+    }
+  }
+
   // 宠物窗口跟随：renderer 逐帧上报窗口内容区位置/尺寸
   ipcMain.on('pet:set-bounds', (event, bounds) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -29,16 +100,43 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute }) {
     if (![x, y, width, height].every(Number.isFinite)) return;
     // 去重必须比较我们上一次请求的值，绝不能拿 win.getContentBounds() 的回读值来比：
     // 跨缩放屏的 DIP↔物理往返有向外取整与原点舍入，读回值永远不等于设定值，去重就永远不生效。
-    const rect = { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
-    const key = rect.x + ',' + rect.y + ',' + rect.width + ',' + rect.height;
-    if (petWindows.state.lastRequestedBounds.get(win.id) !== key) {
-      petWindows.state.lastRequestedBounds.set(win.id, key);
-      win.setContentBounds(rect, false);
+    // normalize -0 -> +0（Math.round(-0.4) 在 JS 里是 -0，传给 Electron win.setPosition 会触发 C++ 参数转换失败异常）
+    const rect = {
+      x: Math.round(x) || 0,
+      y: Math.round(y) || 0,
+      width: Math.round(width) || 0,
+      height: Math.round(height) || 0,
+    };
+    const isFixedStage = Boolean(petWindows.state.fixedStages?.has(win.id));
+    if (!isFixedStage) {
+      const key = rect.x + ',' + rect.y + ',' + rect.width + ',' + rect.height;
+      const prevKey = petWindows.state.lastRequestedBounds.get(win.id);
+      if (prevKey !== key) {
+        petWindows.state.lastRequestedBounds.set(win.id, key);
+        scheduleBoundsApply(win, rect);
+      }
     }
-    // 窗口余量（左右/上）：命中区判定的依据，余量四边不再相等。
+    // 窗口余量（左右/上）：命中区判定的依据，余量四边不再相等；fixedStage 下顺带记录身体在屏幕中的精确坐标。
     const ml = Number(bounds?.marginL);
     const mt = Number(bounds?.marginT);
-    if (Number.isFinite(ml) && Number.isFinite(mt)) petWindows.state.winMargins.set(win.id, { l: ml, t: mt });
+    const bodySize = Number(bounds?.size);
+    if (Number.isFinite(ml) && Number.isFinite(mt)) {
+      petWindows.state.winMargins.set(
+        win.id,
+        isFixedStage
+          ? {
+              l: ml,
+              t: mt,
+              bodyScreenX: x + ml,
+              bodyScreenY: y + mt,
+              size:
+                Number.isFinite(bodySize) && bodySize > 0
+                  ? bodySize
+                  : petWindows.state.winMargins.get(win.id)?.size || 0,
+            }
+          : { l: ml, t: mt },
+      );
+    }
     // 碰撞站场的位置必须用包围盒左上角（渲染端显式上报 boxX/boxY）：窗口坐标 = 包围盒 − margin，
     // 直接拿窗口坐标会让跨窗检测整体错位。
     const petId = [...petWindows.state.windows.keys()].find((id) => petWindows.state.windows.get(id) === win);

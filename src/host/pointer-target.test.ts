@@ -365,3 +365,23 @@ describe('守卫：渲染端的输入租约必须在位（helper 随包发行，
     assert.ok(/'pet:input-busy'/.test(preload), 'IPC 频道名必须与 main.js 一致');
   });
 });
+
+describe('macOS fixedStage 坐标映射与桌面常驻适配', () => {
+  test('spriteHitRect 与 pointerZone 在 fixedStage 模式下按 bodyScreenX/Y 与 size 判定', () => {
+    const stageBounds = { x: 0, y: 0, width: 2560, height: 1440 };
+    const margins = { bodyScreenX: 1000, bodyScreenY: 600, size: 160, l: 80, t: 100 };
+    const rect = spriteHitRect(stageBounds, margins);
+    assert.equal(rect.left, 1000 + (HIT_BOX.x0 / 640) * 160);
+    assert.equal(rect.right, 1000 + (HIT_BOX.x1 / 640) * 160);
+    assert.equal(pointerZone(stageBounds, { x: 1080, y: 650 }, margins), 'body');
+    assert.equal(pointerZone(stageBounds, { x: 950, y: 550 }, margins), 'margin');
+    // 在大舞台窗口内、但超出角色逻辑包围盒的点应判定为 outside
+    assert.equal(pointerZone(stageBounds, { x: 20, y: 20 }, margins), 'outside');
+  });
+
+  test('windows.js 仅在 darwin 下挂接 MakeStationary 桌面常驻能力', () => {
+    const windowsSrc = readSource(helper + 'main/windows.js');
+    assert.ok(/process\.platform === 'darwin'/.test(windowsSrc), 'must guard native helper for darwin only');
+    assert.ok(/makeStationary/.test(windowsSrc), 'windows.js must expose makeStationary helper');
+  });
+});

@@ -137,6 +137,14 @@ if (window.petBridge && window.petBridge.onDisplays) {
     // 世界坐标，否则合盖/开盖时视口原点一平移，宠物就会被误判越界。
     const prevView = { x: VIEW.x, y: VIEW.y, w: VIEW.w, h: VIEW.h };
     if (!applyDeskGeometry(geo)) return;
+    if (CONFIG.fixedStage && geo && geo.stage) {
+      CONFIG.stageRect = {
+        x: toLocal(Number(geo.stage.x) || 0),
+        y: toLocal(Number(geo.stage.y) || 0),
+        w: Number(geo.stage.width) ? toLocal(Number(geo.stage.width)) : VIEW.w,
+        h: Number(geo.stage.height) ? toLocal(Number(geo.stage.height)) : VIEW.h,
+      };
+    }
     for (const s of sprites) s.relayout(prevView);
   });
 }

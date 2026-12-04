@@ -26,6 +26,7 @@ function toScreen(v) {
 function toLocal(v) {
   return v / CONFIG.scale;
 }
+CONFIG.fixedStage = params.get('fixedStage') === '1';
 // bridge 模式（DSH_PET_BRIDGE=1）：请求走自定义 scheme 经主进程转宿主管道，绕开 DSH 桌面应用的
 // 浏览器访问闸门（它只放行带令牌的请求，插件自拉进程的裸 HTTP 一律 403）。
 const BRIDGE = params.get('bridge') === '1';
@@ -46,6 +47,14 @@ const VIEW = {
   w: toLocal(VIEW_SCREEN.w),
   h: toLocal(VIEW_SCREEN.h),
 };
+CONFIG.stageRect = CONFIG.fixedStage
+  ? {
+      x: toLocal(Number(params.get('stageX') || 0)),
+      y: toLocal(Number(params.get('stageY') || 0)),
+      w: toLocal(Number(params.get('stageW') || VIEW_SCREEN.w)),
+      h: toLocal(Number(params.get('stageH') || VIEW_SCREEN.h)),
+    }
+  : null;
 /** 逐显示器工作区，视口相对坐标（= 屏幕坐标 − VIEW 原点）：抛掷/漫游/菜单夹取走它们的并集 */
 let AREAS = [];
 /** 菜单/聊天框/提示仍限制在工作区，不能随宠物进入菜单栏或 Dock。 */

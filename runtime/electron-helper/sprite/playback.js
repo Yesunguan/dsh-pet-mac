@@ -30,8 +30,11 @@ Object.assign(PetSprite.prototype, {
     const target = this.front === 0 ? this.videoB : this.videoA;
     const el = target;
     if (!el) return;
-    // 素材地址两条路：url 形态直接用第三方给的完整地址（宿主已把 scheme 卡在 http/https，
-    // 不经 bridge、也不拼 BASE）；name 形态按「素材根 + 名字」拼。
+    const old = this.front === 0 ? this.videoA : this.videoB;
+    const wasOldPlaying = Boolean(old && old !== el && !old.paused);
+    // 换源前先暂停旧视频（保留末帧画面直到 loadeddata 换台）：macOS 上两路 VP9+Alpha 同时活跃
+    // 会把 Chromium rAF 从 160Hz 锁死跌成 40Hz（25ms/帧）。
+    if (wasOldPlaying) old.pause();
     el.src = url || this.assetBase + encodeURIComponent(next) + (S.ANIMATION_EXT || '.webm');
     el.loop = !nextOnce;
     el.muted = true;
@@ -43,6 +46,7 @@ Object.assign(PetSprite.prototype, {
     const loadGuard = (why) => {
       if (!this.pending || this.pending.gen !== gen) return;
       this.pending = null;
+      if (wasOldPlaying && old && old.paused) old.play().catch(() => {});
       console.warn('[dsh-pet] 素材加载失败 pet=' + this.pet.id + ' anim=' + next + '：' + why + '（已释放本次切换）');
       // 播放回执：这一段没能播起来 → 如实回 failed（而不是让调用方干等到 timeout）
       if (playbackId) {
@@ -347,6 +351,15 @@ Object.assign(PetSprite.prototype, {
       this.facing = next; // 立即同步：翻转后的 pickNext 用新朝向过滤 noMirror
     }
     if (animations.drag.includes(this.anim) || animations.clicks.includes(this.anim)) {
+      // 高速飞行途中若悬空/互动动画恰好播到末尾，原地续播当前视频，避免半空中重解码切回待机引起掉帧
+      if (this.throwRef !== null && animations.drag.includes(this.anim)) {
+        const frontEl = this.front === 0 ? this.videoA : this.videoB;
+        if (frontEl) {
+          frontEl.currentTime = 0;
+          frontEl.play().catch(() => {});
+          return;
+        }
+      }
       // 互动动画播完：workStatus 非终态时恢复状态循环，否则回 idle（与浏览器同一语义）
       if (this.resumeWorkStatusAnim()) return;
       if (animations.idle.length) this.playOnce(S.pick(animations.idle, this.anim));

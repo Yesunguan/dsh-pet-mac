@@ -20,6 +20,7 @@ const nodeGlobals = {
   __filename: 'readonly',
   Buffer: 'readonly',
   setImmediate: 'readonly',
+  clearImmediate: 'readonly',
   console: 'readonly',
   setTimeout: 'readonly',
   clearTimeout: 'readonly',
