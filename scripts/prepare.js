@@ -35,6 +35,15 @@ if (buildCore.status !== 0) {
   process.exit(1);
 }
 
+// macOS 原生辅助模块（仅 darwin 下编译 .node，防止「点击壁纸显示桌面」清走桌宠）；其它平台自动跳过。
+console.log('[prepare] building macOS native helper (if darwin)...');
+const macRun = process.platform === 'win32' ? 'cmd /c npm run build:mac-helper' : 'npm run build:mac-helper';
+const buildMac = spawnSync(macRun, { cwd: ROOT, stdio: 'inherit', shell: true });
+if (buildMac.status !== 0) {
+  console.error(`[prepare] macOS helper 构建失败 (exit ${buildMac.status})`);
+  process.exit(1);
+}
+
 // 类型声明是构建产物、不入 git，克隆后靠这一步补齐；漏跑则 exports 声明的 types 路径全空。
 console.log('[prepare] generating types (npm run types)...');
 const typesRun = process.platform === 'win32' ? 'cmd /c npm run types' : 'npm run types';
