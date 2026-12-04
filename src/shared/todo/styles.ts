@@ -26,6 +26,18 @@ export const TODO_PANEL_METRICS = {
   calendar: 1.077 + 1.077 * 1.5 + 0.846 * 1.5 + 6 * (1.4 + 0.231 * 2) + 5 * 0.154 + (0.923 * 1.5 + 0.462) + 0.308 * 3,
 } as const;
 
+const TODO_LIGHT_VARS =
+  '--pt-fg:#1d1d1f;--pt-muted:rgba(43,43,43,.58);--pt-soft:rgba(43,43,43,.45);--pt-faint:rgba(43,43,43,.32);' +
+  '--pt-border:rgba(0,0,0,.09);--pt-field-bg:rgba(255,255,255,.72);--pt-field-border:rgba(0,0,0,.12);' +
+  '--pt-hover:rgba(0,0,0,.055);--pt-cal-bg:rgba(43,43,43,.035);--pt-chip-bg:rgba(255,255,255,.86);' +
+  '--pt-err:#d94f3d;--pt-soon:#c9761b;--pt-today:#3f6fd8;--pt-done:#2e9e4f;--pt-accent:#4a7dff;--pt-accent-hover:#3a6ce8';
+
+const TODO_DARK_VARS =
+  '--pt-fg:rgba(245,247,252,.94);--pt-muted:rgba(235,235,245,.6);--pt-soft:rgba(235,235,245,.45);--pt-faint:rgba(235,235,245,.28);' +
+  '--pt-border:rgba(255,255,255,.12);--pt-field-bg:rgba(255,255,255,.08);--pt-field-border:rgba(255,255,255,.16);' +
+  '--pt-hover:rgba(255,255,255,.1);--pt-cal-bg:rgba(255,255,255,.045);--pt-chip-bg:rgba(255,255,255,.12);' +
+  '--pt-err:#ff6b60;--pt-soon:#f5a647;--pt-today:#7aa7ff;--pt-done:#59d17b;--pt-accent:#5a8cff;--pt-accent-hover:#4b7df0';
+
 /** 面板样式：头部 + 添加行 + 可滚动的清单 + 底部提示。 */
 export const TODO_CSS = [
   // 气泡变体：两端气泡的基础类不同（网页 .dsh-pet-bubble / 桌面 .pet-bubble），所以并列两条提高特异性，
@@ -36,71 +48,77 @@ export const TODO_CSS = [
   // 面板本体：只负责竖向排布，外框（底色/圆角/阴影/尾巴）全部交给气泡，圆角用 inherit 对齐。
   // 尺寸一律 em，基准是本行的 --t；自己改了 font-size 的元素内边距改用 calc(var(--t)*k)，
   // 否则 em 会按它自己的字号再缩一遍。
-  '.dsh-pet-todo{--t:calc(var(--f)*' + TODO_FONT_SCALE + ');display:flex;flex-direction:column;',
-  'box-sizing:border-box;border-radius:inherit;overflow:hidden;color:#2b2b2b;font-size:var(--t);',
+  '.dsh-pet-todo{--t:calc(var(--f)*' +
+    TODO_FONT_SCALE +
+    ');' +
+    TODO_LIGHT_VARS +
+    ';display:flex;flex-direction:column;',
+  'box-sizing:border-box;border-radius:inherit;overflow:hidden;color:var(--pt-fg);font-size:var(--t);',
   'line-height:1.5;user-select:none;',
   "font-family:var(--dsh-pet-font-family,'ShangshouSoftCandy','Yuanti SC','YouYuan','幼圆','Comic Sans MS','PingFang SC','Microsoft YaHei',sans-serif);",
   '}',
+  'body[data-ds-dark-theme] .dsh-pet-todo{' + TODO_DARK_VARS + '}',
+  '@media (prefers-color-scheme:dark){html:not([data-ds-theme-source="light"]) .dsh-pet-todo{' + TODO_DARK_VARS + '}}',
   '.dsh-pet-todo *{box-sizing:border-box}',
   '.dsh-pet-todo-head{display:flex;align-items:center;gap:.615em;padding:.769em .923em .615em}',
   '.dsh-pet-todo-title{flex:1;font-size:1.077em;font-weight:600}',
-  '.dsh-pet-todo-count{color:rgba(43,43,43,.55);font-size:.923em}',
-  '.dsh-pet-todo-close{border:none;background:transparent;color:rgba(43,43,43,.5);font-family:inherit;',
+  '.dsh-pet-todo-count{color:var(--pt-muted);font-size:.923em}',
+  '.dsh-pet-todo-close{border:none;background:transparent;color:var(--pt-muted);font-family:inherit;',
   'font-size:1em;line-height:1;padding:.308em .385em;border-radius:.462em;cursor:pointer}',
-  '.dsh-pet-todo-close:hover{background:rgba(0,0,0,.06);color:rgba(43,43,43,.9)}',
+  '.dsh-pet-todo-close:hover{background:var(--pt-hover);color:var(--pt-fg)}',
   '.dsh-pet-todo-form{display:flex;flex-direction:column;gap:.462em;padding:0 .923em .769em;',
-  'border-bottom:1px solid rgba(0,0,0,.07)}',
-  '.dsh-pet-todo-input{width:100%;border:1px solid rgba(0,0,0,.12);border-radius:.615em;',
-  'background:rgba(255,255,255,.9);padding:.462em .615em;font-size:1em;line-height:1.4;color:#2b2b2b;',
+  'border-bottom:1px solid var(--pt-border)}',
+  '.dsh-pet-todo-input{width:100%;border:1px solid var(--pt-field-border);border-radius:.615em;',
+  'background:var(--pt-field-bg);padding:.462em .615em;font-size:1em;line-height:1.4;color:var(--pt-fg);',
   'font-family:inherit;outline:none}',
-  '.dsh-pet-todo-input:focus{border-color:rgba(64,128,255,.55);box-shadow:0 0 0 .154em rgba(64,128,255,.14)}',
-  '.dsh-pet-todo-input::placeholder{color:rgba(43,43,43,.42)}',
+  '.dsh-pet-todo-input:focus{border-color:rgba(90,140,255,.6);box-shadow:0 0 0 .154em rgba(90,140,255,.18)}',
+  '.dsh-pet-todo-input::placeholder{color:var(--pt-soft)}',
   '.dsh-pet-todo-row{display:flex;align-items:center;gap:.462em}',
   // 到期按钮：长得像输入框，点开是自绘日历；没选时文字偏淡，选了转深。
-  '.dsh-pet-todo-due{flex:1;min-width:0;text-align:left;border:1px solid rgba(0,0,0,.12);border-radius:.615em;',
-  'background:rgba(255,255,255,.9);padding:.462em .615em;font-size:1em;line-height:1.4;font-family:inherit;',
-  'color:rgba(43,43,43,.55);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-  '.dsh-pet-todo-due:hover{border-color:rgba(64,128,255,.45)}',
-  '.dsh-pet-todo-due.is-set{color:#2b2b2b}',
-  '.dsh-pet-todo-due[aria-expanded="true"]{border-color:rgba(64,128,255,.55);',
-  'box-shadow:0 0 0 .154em rgba(64,128,255,.14)}',
-  '.dsh-pet-todo-add{border:none;border-radius:.615em;background:#4a7dff;color:#fff;font-size:1em;',
+  '.dsh-pet-todo-due{flex:1;min-width:0;text-align:left;border:1px solid var(--pt-field-border);border-radius:.615em;',
+  'background:var(--pt-field-bg);padding:.462em .615em;font-size:1em;line-height:1.4;font-family:inherit;',
+  'color:var(--pt-muted);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+  '.dsh-pet-todo-due:hover{border-color:rgba(90,140,255,.55)}',
+  '.dsh-pet-todo-due.is-set{color:var(--pt-fg)}',
+  '.dsh-pet-todo-due[aria-expanded="true"]{border-color:rgba(90,140,255,.6);',
+  'box-shadow:0 0 0 .154em rgba(90,140,255,.18)}',
+  '.dsh-pet-todo-add{border:none;border-radius:.615em;background:var(--pt-accent);color:#fff;font-size:1em;',
   'padding:.462em .923em;cursor:pointer;font-family:inherit;white-space:nowrap}',
-  '.dsh-pet-todo-add:hover{background:#3a6ce8}',
+  '.dsh-pet-todo-add:hover{background:var(--pt-accent-hover)}',
   '.dsh-pet-todo-add:disabled,.dsh-pet-todo-input:disabled{opacity:.55;cursor:default}',
-  // 内嵌日历：白底淡灰衬底，选中日实心主色，非本月日期变淡，今天描一圈。
+  // 内嵌日历：淡灰衬底，选中日实心主色，非本月日期变淡，今天描一圈。
   '.dsh-pet-todo-cal{display:flex;flex-direction:column;gap:.308em;',
-  'padding:.462em .615em .615em;background:rgba(43,43,43,.025)}',
+  'padding:.462em .615em .615em;background:var(--pt-cal-bg)}',
   '.dsh-pet-todo-cal-head{display:flex;align-items:center;gap:.308em}',
   '.dsh-pet-todo-cal-title{flex:1;text-align:center;font-size:1.077em;font-weight:600}',
-  '.dsh-pet-todo-cal-nav{border:none;background:transparent;color:rgba(43,43,43,.55);font-family:inherit;',
+  '.dsh-pet-todo-cal-nav{border:none;background:transparent;color:var(--pt-muted);font-family:inherit;',
   'font-size:1.154em;line-height:1;padding:.154em .385em;border-radius:.462em;cursor:pointer}',
-  '.dsh-pet-todo-cal-nav:hover{background:rgba(0,0,0,.07);color:#2b2b2b}',
+  '.dsh-pet-todo-cal-nav:hover{background:var(--pt-hover);color:var(--pt-fg)}',
   '.dsh-pet-todo-cal-week,.dsh-pet-todo-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:.154em}',
   // 日期行高固定，日历高度因此是常量（与 TODO_PANEL_METRICS.calendar 同源），折叠时才能算得准。
   '.dsh-pet-todo-cal-grid{grid-auto-rows:1.862em}',
   // 小时 24 格、分钟 12 格都排 6 列，行数少，整体居中。
   '.dsh-pet-todo-cal-grid.is-hour,.dsh-pet-todo-cal-grid.is-minute{grid-template-columns:repeat(6,1fr);',
   'grid-auto-rows:1.6em;align-content:center}',
-  '.dsh-pet-todo-cal-week{font-size:.846em;line-height:1.5;color:rgba(43,43,43,.45);text-align:center}',
+  '.dsh-pet-todo-cal-week{font-size:.846em;line-height:1.5;color:var(--pt-soft);text-align:center}',
   '.dsh-pet-todo-cal-cell{border:none;background:transparent;font-family:inherit;font-size:1em;line-height:1.4;',
-  'color:#2b2b2b;padding:.231em 0;border-radius:.462em;cursor:pointer;font-variant-numeric:tabular-nums}',
-  '.dsh-pet-todo-cal-cell:hover{background:rgba(0,0,0,.06)}',
-  '.dsh-pet-todo-cal-cell.is-out{color:rgba(43,43,43,.26)}',
-  '.dsh-pet-todo-cal-cell.is-today{box-shadow:inset 0 0 0 1px rgba(74,125,255,.55)}',
-  '.dsh-pet-todo-cal-cell.is-sel{background:#4a7dff;color:#fff;font-weight:600}',
+  'color:var(--pt-fg);padding:.231em 0;border-radius:.462em;cursor:pointer;font-variant-numeric:tabular-nums}',
+  '.dsh-pet-todo-cal-cell:hover{background:var(--pt-hover)}',
+  '.dsh-pet-todo-cal-cell.is-out{color:var(--pt-faint)}',
+  '.dsh-pet-todo-cal-cell.is-today{box-shadow:inset 0 0 0 1px rgba(90,140,255,.6)}',
+  '.dsh-pet-todo-cal-cell.is-sel{background:var(--pt-accent);color:#fff;font-weight:600}',
   '.dsh-pet-todo-cal-foot{display:flex;align-items:center;gap:.308em}',
-  '.dsh-pet-todo-cal-act{border:none;background:transparent;color:#4a7dff;font-family:inherit;font-size:.923em;',
+  '.dsh-pet-todo-cal-act{border:none;background:transparent;color:var(--pt-today);font-family:inherit;font-size:.923em;',
   'line-height:1.5;padding:.231em .385em;border-radius:.462em;cursor:pointer}',
-  '.dsh-pet-todo-cal-act:hover{background:rgba(74,125,255,.1)}',
+  '.dsh-pet-todo-cal-act:hover{background:rgba(90,140,255,.14)}',
   '.dsh-pet-todo-cal-grow{flex:1}',
   // 时/分标签：点开就是对应的数字网格，再点一次退回日期。
-  '.dsh-pet-todo-cal-chip{border:1px solid rgba(0,0,0,.12);border-radius:.462em;background:rgba(255,255,255,.95);',
-  'color:#2b2b2b;font-family:inherit;font-size:.923em;line-height:1.4;padding:.154em .385em;cursor:pointer;',
+  '.dsh-pet-todo-cal-chip{border:1px solid var(--pt-field-border);border-radius:.462em;background:var(--pt-chip-bg);',
+  'color:var(--pt-fg);font-family:inherit;font-size:.923em;line-height:1.4;padding:.154em .385em;cursor:pointer;',
   'font-variant-numeric:tabular-nums}',
-  '.dsh-pet-todo-cal-chip.is-on{border-color:rgba(74,125,255,.55);color:#4a7dff;',
-  'box-shadow:0 0 0 .154em rgba(74,125,255,.14)}',
-  '.dsh-pet-todo-cal-colon{color:rgba(43,43,43,.45)}',
+  '.dsh-pet-todo-cal-chip.is-on{border-color:rgba(90,140,255,.6);color:var(--pt-today);',
+  'box-shadow:0 0 0 .154em rgba(90,140,255,.18)}',
+  '.dsh-pet-todo-cal-colon{color:var(--pt-soft)}',
   // 下半区：两块内容各占一个折叠区，谁出现谁展开，面板高度跟着内容走，不留空白。
   // 折叠用 grid-template-rows 的 0fr→1fr：内容高度是 auto 也能过渡，不用猜 max-height。
   '.dsh-pet-todo-lower{display:flex;flex-direction:column}',
@@ -117,30 +135,30 @@ export const TODO_CSS = [
   '.dsh-pet-todo-list{list-style:none;margin:0;padding:.462em;overflow-y:auto;overscroll-behavior:contain;',
   'flex:0 1 auto;min-height:0;scrollbar-width:thin}',
   '.dsh-pet-todo-item{display:flex;align-items:flex-start;gap:.615em;padding:.538em .462em;border-radius:.615em}',
-  '.dsh-pet-todo-item:hover{background:rgba(0,0,0,.045)}',
+  '.dsh-pet-todo-item:hover{background:var(--pt-hover)}',
   '.dsh-pet-todo-check{margin-top:.231em;width:1.154em;height:1.154em;flex:0 0 auto;cursor:pointer;',
   'accent-color:#4a7dff}',
   '.dsh-pet-todo-main{flex:1;min-width:0}',
   '.dsh-pet-todo-text{overflow-wrap:anywhere;white-space:pre-wrap}',
-  '.dsh-pet-todo-meta{margin-top:calc(var(--t)*0.154);font-size:.846em;color:rgba(43,43,43,.5)}',
-  '.dsh-pet-todo-item[data-urgency="overdue"] .dsh-pet-todo-meta{color:#d94f3d}',
-  '.dsh-pet-todo-item[data-urgency="soon"] .dsh-pet-todo-meta{color:#c9761b}',
-  '.dsh-pet-todo-item[data-urgency="today"] .dsh-pet-todo-meta{color:#3f6fd8}',
-  '.dsh-pet-todo-item.is-done .dsh-pet-todo-text{text-decoration:line-through;color:#2e9e4f}',
-  '.dsh-pet-todo-del{border:none;background:transparent;color:rgba(43,43,43,.34);font-size:.923em;line-height:1;',
+  '.dsh-pet-todo-meta{margin-top:calc(var(--t)*0.154);font-size:.846em;color:var(--pt-muted)}',
+  '.dsh-pet-todo-item[data-urgency="overdue"] .dsh-pet-todo-meta{color:var(--pt-err)}',
+  '.dsh-pet-todo-item[data-urgency="soon"] .dsh-pet-todo-meta{color:var(--pt-soon)}',
+  '.dsh-pet-todo-item[data-urgency="today"] .dsh-pet-todo-meta{color:var(--pt-today)}',
+  '.dsh-pet-todo-item.is-done .dsh-pet-todo-text{text-decoration:line-through;color:var(--pt-done)}',
+  '.dsh-pet-todo-del{border:none;background:transparent;color:var(--pt-faint);font-size:.923em;line-height:1;',
   'padding:calc(var(--t)*0.308) calc(var(--t)*0.385);border-radius:.462em;cursor:pointer;flex:0 0 auto;',
   'min-width:calc(var(--t)*1.692)}',
-  '.dsh-pet-todo-del:hover{background:rgba(0,0,0,.07);color:rgba(43,43,43,.8)}',
-  '.dsh-pet-todo-del.is-armed{background:rgba(217,79,61,.12);color:#d94f3d}',
+  '.dsh-pet-todo-del:hover{background:var(--pt-hover);color:var(--pt-fg)}',
+  '.dsh-pet-todo-del.is-armed{background:rgba(217,79,61,.16);color:var(--pt-err)}',
   '.dsh-pet-todo-empty{padding:calc(var(--t)*1.538) calc(var(--t)*0.923);text-align:center;',
-  'color:rgba(43,43,43,.44);font-size:.923em}',
+  'color:var(--pt-soft);font-size:.923em}',
   '.dsh-pet-todo-empty[hidden]{display:none}',
-  '.dsh-pet-todo-err{flex:0 0 auto;padding:0 calc(var(--t)*0.923) calc(var(--t)*0.615);color:#d94f3d;',
+  '.dsh-pet-todo-err{flex:0 0 auto;padding:0 calc(var(--t)*0.923) calc(var(--t)*0.615);color:var(--pt-err);',
   'font-size:.923em;white-space:pre-wrap;overflow-wrap:anywhere}',
   '.dsh-pet-todo-err[hidden]{display:none}',
   // margin-top:auto 把提示钉在下半区底部：清单只有两行时，多出来的空当留在中间而不是堆在提示下面。
   '.dsh-pet-todo-hint{margin-top:auto;padding:calc(var(--t)*0.462) calc(var(--t)*0.923) calc(var(--t)*0.692);',
-  'color:rgba(43,43,43,.4);font-size:.846em;text-align:center}',
+  'color:var(--pt-soft);font-size:.846em;text-align:center}',
 ].join('');
 
 let todoCssInjected = false;
